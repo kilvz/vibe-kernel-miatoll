@@ -1,12 +1,15 @@
 # Build the miatoll (Redmi Note 9 Pro / joyeuse) kernel with
 # ThinLTO ON, on GitHub Actions.
 #
-# ROOT BRANCH: UNPATCHED kernel (same as main, but clang r536225
-# + CFI off for APatch compatibility).
-# NOT pre-patched with APatch: patch the released boot.img yourself
-# with the APatch app. The APatch pre-patch was removed 2026-11-17
-# (Kilv patches it himself; the pre-patched builds hung at the Mi
-# logo even with kpimg-android, so the pre-patch is not the fix).
+# ROOT BRANCH: kernel (same as main, but clang r536225
+# + CFI off for APatch compatibility), APatch PRE-PATCHED
+# (kpimg-android 0.13.9 — latest KernelPatch release as of
+# 2026-12-01) since v1.1, so root survives flashing.
+# The pre-patch was removed 2026-11-17 (pre-patched builds hung at
+# the Mi logo even with kpimg-android) and restored 2026-12-01 at
+# Kilv's order — test the release with `fastboot boot` first.
+# v1.1 also adds the TTL/HL target (ci/ttl.config) for the
+# tethering TTL fix.
 #
 # Why CI: the ThinLTO final link needs more RAM than the 6 GB build VM
 # (OOM-killed, Error 137). A standard GitHub-hosted runner has 16 GB.
@@ -20,7 +23,7 @@
 # from the system package). The AnyKernel3 zip is uploaded as a
 # build artifact. The stock miatoll_defconfig already enables
 # CONFIG_LTO_CLANG=y (ThinLTO), so nothing about LTO is touched.
-name: Build miatoll kernel (ThinLTO, APatch-compatible, unpatched)
+name: Build miatoll kernel (ThinLTO, APatch)
 
 on:
   workflow_dispatch:
@@ -97,6 +100,8 @@ jobs:
           # Merge the APatch-compat fragment (CFI + Shadow Call Stack
           # off -- both panic the kernel once KernelPatch hooks in).
           scripts/kconfig/merge_config.sh -m -O out out/.config ../ci/apatch-compat.config
+          # Merge the TTL fragment (TTL/HL target for the tethering fix).
+          scripts/kconfig/merge_config.sh -m -O out out/.config ../ci/ttl.config
           make O=out ARCH=arm64 olddefconfig
           grep -E 'CONFIG_LTO|CONFIG_LOCALVERSION=|CONFIG_TOUCHSCREEN_FTS_SPI=' out/.config
           if grep -qE '^CONFIG_CFI_CLANG=y|^CONFIG_SHADOW_CALL_STACK=y' out/.config; then
@@ -104,6 +109,11 @@ jobs:
             exit 1
           fi
           echo 'CFI and SCS are off (APatch-compatible)'
+          if ! grep -q '^CONFIG_NETFILTER_XT_TARGET_HL=y' out/.config; then
+            echo 'ERROR: TTL/HL target not enabled'
+            exit 1
+          fi
+          echo 'TTL/HL target enabled (tethering fix)'
 
 
       - name: Build kernel (ThinLTO ON)
@@ -118,6 +128,24 @@ jobs:
             DTC=/usr/bin/dtc -j"$(nproc)" 2>&1 | tee ../build.log
           ls -l out/arch/arm64/boot/Image
           file out/arch/arm64/boot/Image
+
+      - name: Patch kernel with APatch (kpimg-android 0.13.9)
+        run: |
+          # Pre-patch the kernel Image with KernelPatch (APatch).
+          # Use kpimg-android (296KB, Android SELinux/sucompat code),
+          # NOT kpimg-linux (230KB, Linux variant — hangs at the
+          # first logo on this Android kernel). 0.13.9 is the latest
+          # KernelPatch release as of 2026-12-01.
+          # NOTE: the pre-patch on this branch hung at the Mi logo
+          # once (2026-11-17) and was removed; restored 2026-12-01
+          # at Kilv's order — test the release with `fastboot boot`.
+          curl -sL -o kptools-linux https://github.com/bmax121/KernelPatch/releases/download/0.13.9/kptools-linux
+          curl -sL -o kpimg-android https://github.com/bmax121/KernelPatch/releases/download/0.13.9/kpimg-android
+          chmod +x kptools-linux kpimg-android
+          ./kptools-linux -p -i kernel/out/arch/arm64/boot/Image -o kernel/out/arch/arm64/boot/Image-patched -k kpimg-android
+          ./kptools-linux -l -i kernel/out/arch/arm64/boot/Image-patched | head -5
+          mv kernel/out/arch/arm64/boot/Image-patched kernel/out/arch/arm64/boot/Image
+          ls -l kernel/out/arch/arm64/boot/Image
 
       - name: Repack boot.img (stock LineageOS boot.img + this kernel)
         run: |
@@ -181,8 +209,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          TAG="v1.0-lto-root"
-          TITLE="v1.0-lto-root — ThinLTO, APatch-compatible, unpatched"
+          TAG="v1.1-lto-root"
+          TITLE="v1.1-lto-root — ThinLTO, APatch, TTL"
           ZIP="miatoll-lto-root.zip"
           IMG="boot-lto-root.img"
           if gh release view "$TAG" >/dev/null 2>&1; then

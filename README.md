@@ -15,15 +15,25 @@ ThinLTO. Pick one:
 
 | Variant | Branch | Release | What you get |
 |---|---|---|---|
-| **Clean** | `main` | [v1.0-lto](https://github.com/kilvz/vibe-kernel-miatoll/releases/tag/v1.0-lto) | Stock kernel only. Flashing it removes the APatch kernel patch, so root is lost until the new boot.img is re-patched with the APatch app and re-flashed. |
-| **Root** | `root` | [v1.0-lto-root](https://github.com/kilvz/vibe-kernel-miatoll/releases/tag/v1.0-lto-root) | Stock kernel, built with clang r536225 (same as stock LineageOS) and CFI off. NOT pre-patched with APatch — patch the released boot.img yourself with the APatch app. |
-| **DroidSpaces** | `droidspaces` | [v1.0-lto-droidspaces](https://github.com/kilvz/vibe-kernel-miatoll/releases/tag/v1.0-lto-droidspaces) | Everything in Root + full DroidSpaces container support (namespaces, cgroups, seccomp, NAT, overlayfs, user namespaces + the non-GKI cgroup patch) + APatch pre-patched (kpimg-android 0.13.9). Root survives flashing; no re-patch needed. One guide option could not be enabled (see changelog): CFS_BANDWIDTH (blocked by Qualcomm's SCHED_WALT). |
+| **Main** | `main` | [v1.1-lto](https://github.com/kilvz/vibe-kernel-miatoll/releases/tag/v1.1-lto) | Stock kernel (clang r530567), ThinLTO, CFI off, APatch pre-patched (kpimg-android 0.13.9) + TTL/HL target for the tethering fix. Root survives flashing; no re-patch needed. Pre-patch on this variant is untested on-device — test with `fastboot boot` first. |
+| **Root** | `root` | [v1.1-lto-root](https://github.com/kilvz/vibe-kernel-miatoll/releases/tag/v1.1-lto-root) | Stock kernel, built with clang r536225 (same as stock LineageOS) and CFI off, APatch pre-patched (kpimg-android 0.13.9) + TTL/HL target. Root survives flashing; no re-patch needed. Pre-patch on this variant hung at the Mi logo once (2026-11-17) — test with `fastboot boot` first. |
+| **DroidSpaces** | `droidspaces` | [v1.1-lto-droidspaces](https://github.com/kilvz/vibe-kernel-miatoll/releases/tag/v1.1-lto-droidspaces) | Everything in Root + full DroidSpaces container support (namespaces, cgroups, seccomp, NAT, overlayfs, user namespaces + the non-GKI cgroup patch) + APatch pre-patched (kpimg-android 0.13.9) + TTL/HL target. Root survives flashing; no re-patch needed. One guide option could not be enabled (see changelog): CFS_BANDWIDTH (blocked by Qualcomm's SCHED_WALT). |
 
 ## Changelog
 
 Each release page carries its own changelog:
 
-
+- **v1.1-lto** — everything in v1.0-lto, plus the TTL/HL target
+  (`CONFIG_NETFILTER_XT_TARGET_HL`, `ci/ttl.config`) for the
+  tethering TTL fix, plus APatch pre-patched (kpimg-android 0.13.9,
+  latest KernelPatch release). CFI/SCS off (required for APatch).
+  Pre-patch on this variant is untested on-device.
+- **v1.1-lto-root** — everything in v1.1-lto, built with clang
+  r536225 (stock LineageOS toolchain). APatch pre-patch restored
+  (it was removed 2026-11-17 after pre-patched builds hung at the
+  Mi logo — test with `fastboot boot` first).
+- **v1.1-lto-droidspaces** — everything in v1.1-lto-root, plus the
+  TTL/HL target and the DroidSpaces kernel support (see v1.0 entry).
 - **v1.0-lto** — the base build: stock kernel, ThinLTO ON, stock
   `vendor/xiaomi/miatoll_defconfig`, clang r530567.
 - **v1.0-lto-root** — everything in v1.0-lto, built with clang
@@ -63,15 +73,20 @@ Each release page carries its own changelog:
   cgroup patch (droidspaces branch only).
 - `ci/droidspaces-03-cgroup-ns-kconfig.patch` — adds the missing
   `CONFIG_CGROUP_NS` Kconfig entry (droidspaces branch only).
+- `ci/apatch-compat.config` — CFI off (all branches since v1.1;
+  required for the APatch pre-patch).
+- `ci/ttl.config` — TTL/HL target for the tethering fix (all
+  branches since v1.1).
 
 ## Build
 
 Push to a branch, or run the workflow manually (Actions → Run
 workflow, pick the branch). The workflow clones the LineageOS kernel
 (lineage-22.2 branch tip), applies the DroidSpaces patch and config
-on the droidspaces branch (plus the APatch pre-patch on the
-droidspaces branch only), builds with the stock `miatoll_defconfig`
-(ThinLTO already on), and uploads the AnyKernel3 zip as an artifact.
+on the droidspaces branch, builds with the stock `miatoll_defconfig`
+(ThinLTO already on), merges the APatch-compat and TTL fragments,
+pre-patches the kernel with APatch (kpimg-android 0.13.9), and
+uploads the AnyKernel3 zip as an artifact.
 
 The ThinLTO final link needs ~16 GB RAM, which is why the build
 runs on GitHub (a standard runner) instead of a small VM.
@@ -81,14 +96,16 @@ runs on GitHub (a standard runner) instead of a small VM.
 Back up the Boot partition in recovery first. Flash the zip from
 recovery (it replaces only the kernel Image), then reboot.
 
-- **Clean (v1.0-lto):** root is lost after flashing. Dump the new
-  boot.img from recovery (`adb shell dd if=/dev/block/bootdevice/by-name/boot
-  of=/sdcard/boot-fixed.img`), patch it with the APatch app, and
-  `fastboot flash boot` it to get root back.
-- **Root (v1.0-lto-root):** NOT pre-patched. Patch the new boot.img
-  with the APatch app and `fastboot flash boot` it to get root back.
-- **DroidSpaces (v1.0-lto-droidspaces):** APatch pre-patched, root
-  survives flashing. Keep the APatch manager app installed.
+All three variants (v1.1) are APatch pre-patched: root survives
+flashing. Keep the APatch manager app installed.
+
+- **Main (v1.1-lto) and Root (v1.1-lto-root):** the APatch
+  pre-patch is new/untested on these variants — test with
+  `fastboot boot boot-lto.img` (or `boot-lto-root.img`) before
+  flashing for real. The root pre-patch hung at the Mi logo once
+  (2026-11-17).
+- **DroidSpaces (v1.1-lto-droidspaces):** APatch pre-patched,
+  root survives flashing. Keep the APatch manager app installed.
 
 Revert: restore the Boot backup from recovery.
 
