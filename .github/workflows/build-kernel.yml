@@ -13,6 +13,10 @@
 # Patch 02 (cgroup file prefix) applies cleanly to the branch tip.
 # The clean kernel is built from main; the APatch-only kernel from root.
 #
+# v1.1 (2026-12-01): TTL/HL target (CONFIG_NETFILTER_XT_TARGET_HL,
+# ci/ttl.config) for the tethering TTL fix. kpimg-android 0.13.9 is
+# still the latest KernelPatch release — no APatch change needed.
+#
 # Why CI: the ThinLTO final link needs more RAM than the 6 GB build VM
 # (OOM-killed, Error 137). A standard GitHub-hosted runner has 16 GB.
 #
@@ -25,7 +29,7 @@
 # from the system package). The AnyKernel3 zip is uploaded as a
 # build artifact. The stock miatoll_defconfig already enables
 # CONFIG_LTO_CLANG=y (ThinLTO), so nothing about LTO is touched.
-name: Build miatoll kernel (ThinLTO, DroidSpaces, APatch)
+name: Build miatoll kernel (ThinLTO, DroidSpaces, APatch, TTL)
 
 on:
   workflow_dispatch:
@@ -128,6 +132,8 @@ jobs:
           # Merge the APatch-compat fragment (CFI + Shadow Call Stack
           # off -- both panic the kernel once KernelPatch hooks in).
           scripts/kconfig/merge_config.sh -m -O out out/.config ../ci/apatch-compat.config
+          # Merge the TTL fragment (TTL/HL target for the tethering fix).
+          scripts/kconfig/merge_config.sh -m -O out out/.config ../ci/ttl.config
           make O=out ARCH=arm64 olddefconfig
           grep -E 'CONFIG_LTO|CONFIG_LOCALVERSION=|CONFIG_TOUCHSCREEN_FTS_SPI=' out/.config
           if grep -qE '^CONFIG_CFI_CLANG=y|^CONFIG_SHADOW_CALL_STACK=y' out/.config; then
@@ -135,6 +141,11 @@ jobs:
             exit 1
           fi
           echo 'CFI and SCS are off (APatch-compatible)'
+          if ! grep -q '^CONFIG_NETFILTER_XT_TARGET_HL=y' out/.config; then
+            echo 'ERROR: TTL/HL target not enabled'
+            exit 1
+          fi
+          echo 'TTL/HL target enabled (tethering fix)'
 
           echo '--- DroidSpaces key options (must all be =y) ---'
           grep -E 'CONFIG_NAMESPACES=|CONFIG_PID_NS=|CONFIG_UTS_NS=|CONFIG_IPC_NS=|CONFIG_CGROUP_NS=|CONFIG_USER_NS=|CONFIG_SECCOMP_FILTER=|CONFIG_MEMCG=|CONFIG_OVERLAY_FS=|CONFIG_DEVTMPFS=|CONFIG_NET_NS=|CONFIG_VETH=|CONFIG_MACVLAN=|CONFIG_CGROUP_PIDS=|CONFIG_CFS_BANDWIDTH=' out/.config
@@ -229,8 +240,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          TAG="v1.0-lto-droidspaces"
-          TITLE="v1.0-lto-droidspaces — ThinLTO, APatch, DroidSpaces"
+          TAG="v1.1-lto-droidspaces"
+          TITLE="v1.1-lto-droidspaces — ThinLTO, APatch, DroidSpaces, TTL"
           ZIP="miatoll-lto-droidspaces.zip"
           IMG="boot-lto-droidspaces.img"
           if gh release view "$TAG" >/dev/null 2>&1; then
