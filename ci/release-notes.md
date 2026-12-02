@@ -1,15 +1,15 @@
-Kernel LineageOS 22.2 (Android 15) untuk Redmi Note 9 Pro / miatoll (joyeuse, curtana, excalibur, gram), kernel 4.14.336, ThinLTO, clang 19.0.0 r530567..
+LineageOS 22.2 (Android 15) kernel for Redmi Note 9 Pro / miatoll (joyeuse, curtana, excalibur, gram), kernel 4.14.336, ThinLTO, clang 19.0.0 r530567.
 
-Isi varian ini (v1.1):
-- APatch sudah dipatch ke kernel (kpimg-android 0.13.9, terbaru) — root tetap ada setelah flash, aplikasi APatch harus tetap terpasang. Tidak perlu patch ulang boot.img.
-- TTL/HL target aktif (CONFIG_NETFILTER_XT_TARGET_HL) untuk fix TTL saat tethering: `iptables -t mangle -A POSTROUTING -j TTL --ttl-set 64` (dan `ip6tables -t mangle -A POSTROUTING -j HL --hl-set 64` untuk IPv6).
-- File boot.img (boot-lto.img) di release ini: boot.img siap flash (stock boot.img + kernel ini), bisa dites dulu dengan `fastboot boot boot-lto.img` tanpa flash.
+What's in this variant (v1.1.1):
+- APatch is pre-patched into the kernel (custom kpimg-android 0.13.9, built with Kilv's signing cert in the trusted-manager table) — root stays after flashing, and the vibe-APatch app detects it; the official APatch keeps working too. No need to re-patch boot.img.
+- TTL/HL target enabled (CONFIG_NETFILTER_XT_TARGET_HL) for the tethering TTL fix: `iptables -t mangle -A POSTROUTING -j TTL --ttl-set 64` (and `ip6tables -t mangle -A POSTROUTING -j HL --hl-set 64` for IPv6).
+- The boot.img file (boot-lto.img) in this release: a ready-to-flash boot.img (stock boot.img + this kernel), can be tested first with `fastboot boot boot-lto.img` without flashing.
 
-Catatan:
-- CFI off (syarat APatch). Pre-patch APatch di varian ini belum dites di HP — pre-patch di varian root pernah hang di logo Mi (2026-11-17). Tes dulu dengan `fastboot boot` sebelum flash permanen.
+Notes:
+- CFI off (APatch requirement). The APatch pre-patch on this variant is untested on-device — the pre-patch on the root variant once hung at the Mi logo (2026-11-17). Test with `fastboot boot` before flashing permanently.
 
-Cara flash (backup Boot dulu):
-1. Backup partisi Boot di recovery.
-2. Flash zip ini.
+How to flash (back up Boot first):
+1. Back up the Boot partition in recovery.
+2. Flash this zip.
 3. Reboot.
-4. Kalau ada masalah, restore backup Boot dari recovery.
+4. If anything goes wrong, restore the Boot backup from recovery.

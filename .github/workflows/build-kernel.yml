@@ -18,6 +18,11 @@
 # ci/ttl.config) for the tethering TTL fix, and APatch pre-patched
 # (kpimg-android 0.13.9 — latest KernelPatch release as of
 # 2026-12-01) on all three branches, so root survives flashing.
+# v1.1.1 (2026-12-02): the pre-patch now uses the CUSTOM kpimg
+# (KernelPatch 0.13.9 rebuilt with Kilv's signing cert in the
+# trusted-manager table), so the kernel trusts his vibe-APatch
+# manager app. The stock kpimg only trusts the official APatch
+# cert — kernels patched with it do NOT detect root in vibe-APatch.
 # Pre-patching needs CFI/SCS off (KernelPatch hooks panic with CFI
 # on), so ci/apatch-compat.config is merged here too; ThinLTO stays
 # on. NOTE: pre-patching this ThinLTO main kernel is untested
@@ -129,19 +134,24 @@ jobs:
           ls -l out/arch/arm64/boot/Image
           file out/arch/arm64/boot/Image
 
-      - name: Patch kernel with APatch (kpimg-android 0.13.9)
+      - name: Patch kernel with APatch (custom kpimg, trusts vibe-APatch)
         run: |
           # Pre-patch the kernel Image with KernelPatch (APatch).
-          # Use kpimg-android (296KB, Android SELinux/sucompat code),
-          # NOT kpimg-linux (230KB, Linux variant — hangs at the
-          # first logo on this Android kernel). 0.13.9 is the latest
-          # KernelPatch release as of 2026-12-01.
+          # Use the CUSTOM kpimg-android (KernelPatch 0.13.9 rebuilt
+          # with Kilv's signing cert in the trusted-manager table),
+          # so the kernel trusts his vibe-APatch manager app. The
+          # stock kpimg only trusts the official APatch cert — a
+          # kernel patched with it does NOT detect root in vibe-APatch.
+          # (Android variant, 296KB, SELinux/sucompat code — NOT
+          # kpimg-linux, the 230KB Linux variant that hangs at the
+          # first logo on this Android kernel.)
           # NOTE: pre-patching this ThinLTO main kernel is untested
           # on-device — test the release with `fastboot boot` first.
           curl -sL -o kptools-linux https://github.com/bmax121/KernelPatch/releases/download/0.13.9/kptools-linux
-          curl -sL -o kpimg-android https://github.com/bmax121/KernelPatch/releases/download/0.13.9/kpimg-android
-          chmod +x kptools-linux kpimg-android
-          ./kptools-linux -p -i kernel/out/arch/arm64/boot/Image -o kernel/out/arch/arm64/boot/Image-patched -k kpimg-android
+          curl -sL -o kpimg-android-custom https://raw.githubusercontent.com/kilvz/vibe-APatch/main/kpimg/kpimg-android-custom
+          chmod +x kptools-linux kpimg-android-custom
+          echo "af66bc5b52c377533847131ab89ebf87d15d2c43de2a8661695e8b7314f816b2  kpimg-android-custom" | sha256sum -c -
+          ./kptools-linux -p -i kernel/out/arch/arm64/boot/Image -o kernel/out/arch/arm64/boot/Image-patched -k kpimg-android-custom
           ./kptools-linux -l -i kernel/out/arch/arm64/boot/Image-patched | head -5
           mv kernel/out/arch/arm64/boot/Image-patched kernel/out/arch/arm64/boot/Image
           ls -l kernel/out/arch/arm64/boot/Image
@@ -208,8 +218,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          TAG="v1.1-lto"
-          TITLE="v1.1-lto — ThinLTO, APatch, TTL"
+          TAG="v1.1.1-lto"
+          TITLE="v1.1.1-lto — ThinLTO, APatch, TTL"
           ZIP="miatoll-lto.zip"
           IMG="boot-lto.img"
           if gh release view "$TAG" >/dev/null 2>&1; then
