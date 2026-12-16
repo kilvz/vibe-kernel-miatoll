@@ -1,0 +1,19 @@
+diff --git a/init/Kconfig b/init/Kconfig
+--- a/init/Kconfig
++++ b/init/Kconfig
+@@ -846,7 +846,14 @@ config FAIR_GROUP_SCHED
+ config CFS_BANDWIDTH
+ 	bool "CPU bandwidth provisioning for FAIR_GROUP_SCHED"
+ 	depends on FAIR_GROUP_SCHED
+-	depends on !SCHED_WALT
++	# EXPERIMENTAL (vibe-kernel-miatoll walt-cfs-bandwidth branch):
++	# upstream CAF forbids CFS_BANDWIDTH with SCHED_WALT, but this
++	# tree already carries Qualcomm's throttled-stats adaptation in
++	# kernel/sched/fair.c (walt_inc/dec_throttled_cfs_rq_stats,
++	# guarded by both configs): throttled demand is frozen/removed
++	# from WALT placement/freq signals and restored on unthrottle.
++	# Drop the exclusion so DroidSpaces gets the hard --cpus limit
++	# while WALT stays on. Untested on miatoll: soak-test required.
+ 	default n
+ 	help
+ 	  This option allows users to define CPU bandwidth rates (limits) for

@@ -35,12 +35,12 @@
 # from the system package). The AnyKernel3 zip is uploaded as a
 # build artifact. The stock miatoll_defconfig already enables
 # CONFIG_LTO_CLANG=y (ThinLTO), so nothing about LTO is touched.
-name: Build miatoll kernel (ThinLTO, DroidSpaces, APatch, TTL)
+name: Build miatoll kernel EXPERIMENTAL walt-cfs-bandwidth (ThinLTO, DroidSpaces, APatch, TTL)
 
 on:
   workflow_dispatch:
   push:
-    branches: [droidspaces]
+    branches: [walt-cfs-bandwidth]
     paths:
       - 'ci/**'
 
@@ -86,14 +86,19 @@ jobs:
           # compiled — namespace.c is obj-y, CLONE_NEWCGROUP is wired
           # in fork/nsproxy — only the Kconfig switch was missing, so
           # ci/droidspaces.config's CONFIG_CGROUP_NS=y was silently
-          # dropped). CFS_BANDWIDTH is NOT enabled: it needs
-          # SCHED_WALT off, a scheduler tradeoff not worth the
-          # Docker --cpus limit.
+          # dropped). EXPERIMENTAL walt-cfs-bandwidth branch:
+          # ci/walt-cfs-bandwidth.patch drops the
+          # 'depends on !SCHED_WALT' exclusion so CFS_BANDWIDTH
+          # (hard --cpus limit) coexists with Qualcomm WALT; this
+          # tree already carries CAF's throttled-stats adaptation
+          # in fair.c. See ci/NOTES-walt-cfs-bandwidth.md.
           cd kernel
           git apply --check ../ci/droidspaces-02-cgroup-prefix.patch
           git apply ../ci/droidspaces-02-cgroup-prefix.patch
           git apply --check ../ci/droidspaces-03-cgroup-ns-kconfig.patch
           git apply ../ci/droidspaces-03-cgroup-ns-kconfig.patch
+          git apply --check ../ci/walt-cfs-bandwidth.patch
+          git apply ../ci/walt-cfs-bandwidth.patch
           git status --short | head -20
 
       - name: Fetch prebuilt clang-r536225 (LineageOS 22.2 toolchain, AOSP android-16.0.0_r1)
@@ -154,7 +159,16 @@ jobs:
           echo 'TTL/HL target enabled (tethering fix)'
 
           echo '--- DroidSpaces key options (must all be =y) ---'
-          grep -E 'CONFIG_NAMESPACES=|CONFIG_PID_NS=|CONFIG_UTS_NS=|CONFIG_IPC_NS=|CONFIG_CGROUP_NS=|CONFIG_USER_NS=|CONFIG_SECCOMP_FILTER=|CONFIG_MEMCG=|CONFIG_OVERLAY_FS=|CONFIG_DEVTMPFS=|CONFIG_NET_NS=|CONFIG_VETH=|CONFIG_MACVLAN=|CONFIG_CGROUP_PIDS=|CONFIG_CFS_BANDWIDTH=' out/.config
+          grep -E 'CONFIG_NAMESPACES=|CONFIG_PID_NS=|CONFIG_UTS_NS=|CONFIG_IPC_NS=|CONFIG_CGROUP_NS=|CONFIG_USER_NS=|CONFIG_SECCOMP_FILTER=|CONFIG_MEMCG=|CONFIG_OVERLAY_FS=|CONFIG_DEVTMPFS=|CONFIG_NET_NS=|CONFIG_VETH=|CONFIG_MACVLAN=|CONFIG_CGROUP_PIDS=|CONFIG_CFS_BANDWIDTH=|CONFIG_SCHED_WALT=' out/.config
+          if ! grep -q '^CONFIG_SCHED_WALT=y' out/.config; then
+            echo 'ERROR: SCHED_WALT not enabled'
+            exit 1
+          fi
+          if ! grep -q '^CONFIG_CFS_BANDWIDTH=y' out/.config; then
+            echo 'ERROR: CFS_BANDWIDTH not enabled (walt-cfs-bandwidth patch failed?)'
+            exit 1
+          fi
+          echo 'SCHED_WALT + CFS_BANDWIDTH both enabled (experimental)'
 
       - name: Build kernel (ThinLTO ON)
         run: |
@@ -168,6 +182,14 @@ jobs:
             DTC=/usr/bin/dtc -j"$(nproc)" 2>&1 | tee ../build.log
           ls -l out/arch/arm64/boot/Image
           file out/arch/arm64/boot/Image
+
+      - name: Verify ikconfig (SCHED_WALT + CFS_BANDWIDTH both =y)
+        run: |
+          kernel/scripts/extract-ikconfig kernel/out/arch/arm64/boot/Image > ikconfig.txt
+          grep -E '^CONFIG_SCHED_WALT=|^CONFIG_CFS_BANDWIDTH=' ikconfig.txt
+          grep -q '^CONFIG_SCHED_WALT=y' ikconfig.txt
+          grep -q '^CONFIG_CFS_BANDWIDTH=y' ikconfig.txt
+          echo 'ikconfig verified: WALT + CFS_BANDWIDTH both =y'
 
       - name: Patch kernel with APatch (custom kpimg, trusts vibe-APatch)
         run: |
@@ -209,11 +231,11 @@ jobs:
           chmod +x magiskboot
           ./magiskboot unpack stock-boot.img > magiskboot-unpack.log 2>&1
           cp ../kernel/out/arch/arm64/boot/Image kernel
-          ./magiskboot repack stock-boot.img boot-lto-droidspaces.img > magiskboot-repack.log 2>&1
-          mv boot-lto-droidspaces.img ..
+          ./magiskboot repack stock-boot.img boot-lto-droidspaces-walt-cfs-exp.img > magiskboot-repack.log 2>&1
+          mv boot-lto-droidspaces-walt-cfs-exp.img ..
           cd ..
-          ls -l boot-lto-droidspaces.img
-          md5sum boot-lto-droidspaces.img
+          ls -l boot-lto-droidspaces-walt-cfs-exp.img
+          md5sum boot-lto-droidspaces-walt-cfs-exp.img
 
       - name: Package AnyKernel3 zip
         run: |
@@ -221,23 +243,23 @@ jobs:
           cp kernel/out/arch/arm64/boot/Image ak3/Image
           cp ci/anykernel.sh ak3/anykernel.sh
           cd ak3
-          zip -r9 ../miatoll-lto-droidspaces.zip * -x .git/\*
+          zip -r9 ../miatoll-lto-droidspaces-walt-cfs-exp.zip * -x .git/\*
           cd ..
-          md5sum miatoll-lto-droidspaces.zip
-          ls -l miatoll-lto-droidspaces.zip
+          md5sum miatoll-lto-droidspaces-walt-cfs-exp.zip
+          ls -l miatoll-lto-droidspaces-walt-cfs-exp.zip
 
       - name: Upload AnyKernel3 zip
         uses: actions/upload-artifact@v4
         with:
-          name: miatoll-lto-droidspaces
-          path: miatoll-lto-droidspaces.zip
+          name: miatoll-lto-droidspaces-walt-cfs-exp
+          path: miatoll-lto-droidspaces-walt-cfs-exp.zip
           if-no-files-found: error
 
       - name: Upload boot.img
         uses: actions/upload-artifact@v4
         with:
-          name: boot-lto-droidspaces
-          path: boot-lto-droidspaces.img
+          name: boot-lto-droidspaces-walt-cfs-exp
+          path: boot-lto-droidspaces-walt-cfs-exp.img
           if-no-files-found: error
 
       - name: Upload build log
@@ -252,10 +274,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          TAG="v1.1.1-lto-droidspaces"
-          TITLE="v1.1.1-lto-droidspaces — ThinLTO, APatch, DroidSpaces, TTL"
-          ZIP="miatoll-lto-droidspaces.zip"
-          IMG="boot-lto-droidspaces.img"
+          TAG="v1.1.1-lto-droidspaces-walt-cfs-exp"
+          TITLE="EXPERIMENTAL v1.1.1-lto-droidspaces-walt-cfs-exp — WALT + CFS_BANDWIDTH, ThinLTO, APatch, DroidSpaces, TTL"
+          ZIP="miatoll-lto-droidspaces-walt-cfs-exp.zip"
+          IMG="boot-lto-droidspaces-walt-cfs-exp.img"
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" "$ZIP" "$IMG" --clobber
           else
