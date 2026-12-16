@@ -35,12 +35,12 @@
 # from the system package). The AnyKernel3 zip is uploaded as a
 # build artifact. The stock miatoll_defconfig already enables
 # CONFIG_LTO_CLANG=y (ThinLTO), so nothing about LTO is touched.
-name: Build miatoll kernel EXPERIMENTAL walt-cfs-bandwidth (ThinLTO, DroidSpaces, APatch, TTL)
+name: Build miatoll kernel EXPERIMENTAL walt-cfs-backports (ThinLTO, DroidSpaces, APatch, TTL)
 
 on:
   workflow_dispatch:
   push:
-    branches: [walt-cfs-bandwidth]
+    branches: [walt-cfs-backports]
     paths:
       - 'ci/**'
 
@@ -99,6 +99,19 @@ jobs:
           git apply ../ci/droidspaces-03-cgroup-ns-kconfig.patch
           git apply --check ../ci/walt-cfs-bandwidth.patch
           git apply ../ci/walt-cfs-bandwidth.patch
+          # droidspaces-backports 4.14 series (11 patches): pidfd
+          # P_PIDFD waitid, CLONE_PIDFD fork hygiene, SO_BINDTOIFINDEX,
+          # statx mount-ID + mount_root, utimensat AT_EMPTY_PATH,
+          # faccessat2, close_range + arch wire-up, rtnetlink nexthop
+          # stub, userns raw socket. Lets DroidSpaces guests boot
+          # systemd 258-262. Probe on this tree: all 11 features
+          # absent, pidfd_open already present (no pidfd series).
+          # See ci/NOTES-walt-cfs-backports.md.
+          for p in ../ci/backports-4.14-00*.patch; do
+            echo "applying $p"
+            git apply --check "$p"
+            git apply "$p"
+          done
           git status --short | head -20
 
       - name: Fetch prebuilt clang-r536225 (LineageOS 22.2 toolchain, AOSP android-16.0.0_r1)
@@ -246,11 +259,11 @@ jobs:
           chmod +x magiskboot
           ./magiskboot unpack stock-boot.img > magiskboot-unpack.log 2>&1
           cp ../kernel/out/arch/arm64/boot/Image kernel
-          ./magiskboot repack stock-boot.img boot-lto-droidspaces-walt-cfs-exp.img > magiskboot-repack.log 2>&1
-          mv boot-lto-droidspaces-walt-cfs-exp.img ..
+          ./magiskboot repack stock-boot.img boot-lto-droidspaces-walt-cfs-backports-exp.img > magiskboot-repack.log 2>&1
+          mv boot-lto-droidspaces-walt-cfs-backports-exp.img ..
           cd ..
-          ls -l boot-lto-droidspaces-walt-cfs-exp.img
-          md5sum boot-lto-droidspaces-walt-cfs-exp.img
+          ls -l boot-lto-droidspaces-walt-cfs-backports-exp.img
+          md5sum boot-lto-droidspaces-walt-cfs-backports-exp.img
 
       - name: Package AnyKernel3 zip
         run: |
@@ -258,23 +271,23 @@ jobs:
           cp kernel/out/arch/arm64/boot/Image ak3/Image
           cp ci/anykernel.sh ak3/anykernel.sh
           cd ak3
-          zip -r9 ../miatoll-lto-droidspaces-walt-cfs-exp.zip * -x .git/\*
+          zip -r9 ../miatoll-lto-droidspaces-walt-cfs-backports-exp.zip * -x .git/\*
           cd ..
-          md5sum miatoll-lto-droidspaces-walt-cfs-exp.zip
-          ls -l miatoll-lto-droidspaces-walt-cfs-exp.zip
+          md5sum miatoll-lto-droidspaces-walt-cfs-backports-exp.zip
+          ls -l miatoll-lto-droidspaces-walt-cfs-backports-exp.zip
 
       - name: Upload AnyKernel3 zip
         uses: actions/upload-artifact@v4
         with:
-          name: miatoll-lto-droidspaces-walt-cfs-exp
-          path: miatoll-lto-droidspaces-walt-cfs-exp.zip
+          name: miatoll-lto-droidspaces-walt-cfs-backports-exp
+          path: miatoll-lto-droidspaces-walt-cfs-backports-exp.zip
           if-no-files-found: error
 
       - name: Upload boot.img
         uses: actions/upload-artifact@v4
         with:
-          name: boot-lto-droidspaces-walt-cfs-exp
-          path: boot-lto-droidspaces-walt-cfs-exp.img
+          name: boot-lto-droidspaces-walt-cfs-backports-exp
+          path: boot-lto-droidspaces-walt-cfs-backports-exp.img
           if-no-files-found: error
 
       - name: Upload build log
@@ -289,10 +302,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          TAG="v1.1.1-lto-droidspaces-walt-cfs-exp"
-          TITLE="EXPERIMENTAL v1.1.1-lto-droidspaces-walt-cfs-exp — WALT + CFS_BANDWIDTH, ThinLTO, APatch, DroidSpaces, TTL"
-          ZIP="miatoll-lto-droidspaces-walt-cfs-exp.zip"
-          IMG="boot-lto-droidspaces-walt-cfs-exp.img"
+          TAG="v1.1.1-lto-droidspaces-walt-cfs-backports-exp"
+          TITLE="EXPERIMENTAL v1.1.1-lto-droidspaces-walt-cfs-backports-exp — WALT + CFS_BANDWIDTH + droidspaces-backports 4.14, ThinLTO, APatch, DroidSpaces, TTL"
+          ZIP="miatoll-lto-droidspaces-walt-cfs-backports-exp.zip"
+          IMG="boot-lto-droidspaces-walt-cfs-backports-exp.img"
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" "$ZIP" "$IMG" --clobber
           else
