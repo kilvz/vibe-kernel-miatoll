@@ -11,3 +11,5 @@ How to test (back up Boot first):
 3. Flash the zip, reboot, verify APatch root + DroidSpaces Requirements 21/21.
 4. Container with `--cpus=0.5` + CPU burner, 30+ min soak: cap holds ~50%, UI smooth, no freeze; watch dmesg.
 5. Any freeze/reboot: restore the v1.1.1 Boot backup and report dmesg/pstore.
+
+CI note: repack fetches the latest miatoll boot.img via the LineageOS API (sha256-verified); the pinned 20261116 nightly rotated off the mirror.

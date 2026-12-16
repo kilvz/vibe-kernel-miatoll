@@ -222,9 +222,24 @@ jobs:
           # magiskboot is ARM-only and cannot run on the runner).
           # Never pipe magiskboot output to head (SIGPIPE kills it).
           mkdir -p repack && cd repack
-          curl -sL -o stock-boot.img \
-            https://mirrorbits.lineageos.org/full/miatoll/20261116/boot.img
-          echo "f4135d2ef8d5e28dabef7a3c84506016  stock-boot.img" | md5sum -c -
+          # The pinned 20261116 nightly rotated off the mirror
+          # (md5 mismatch, run 49834529073). Fetch the latest
+          # miatoll boot.img via the LineageOS API and verify its
+          # published sha256 instead of a pinned hash.
+          python3 - <<'PYEOF'
+          import json, urllib.request
+          req = urllib.request.Request(
+              "https://download.lineageos.org/api/v2/devices/miatoll/builds",
+              headers={"User-Agent": "Mozilla/5.0"})
+          builds = json.load(urllib.request.urlopen(req, timeout=60))
+          boot = next(f for f in builds[0]["files"]
+                      if f["filename"] == "boot.img")
+          print("stock boot.img:", boot["url"])
+          open("stock-boot.sha256", "w").write(
+              boot["sha256"] + "  stock-boot.img\n")
+          urllib.request.urlretrieve(boot["url"], "stock-boot.img")
+          PYEOF
+          sha256sum -c stock-boot.sha256
           curl -sL -o magisk.apk \
             https://github.com/topjohnwu/Magisk/releases/download/v31.1/Magisk-v31.1.apk
           unzip -p magisk.apk lib/x86_64/libmagiskboot.so > magiskboot
