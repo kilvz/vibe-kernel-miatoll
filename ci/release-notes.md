@@ -1,4 +1,4 @@
-[Experimental] v1.1.1-lto-droidspaces-walt-cfs-backports-selinuxfix-exp — SELinux BUG_ON fix + WALT + CFS_BANDWIDTH + droidspaces-backports 4.14, ThinLTO, APatch, DroidSpaces, TTL
+[Experimental] v1.1.1-lto-droidspaces-walt-cfs-backports-hide414-exp — builtin selinux_hide ported to 4.14 + SELinux BUG_ON hardening + WALT + CFS_BANDWIDTH + droidspaces-backports 4.14, ThinLTO, APatch, DroidSpaces, TTL
 
 EXPERIMENTAL pre-release — not the stable v1.1.1 release. Test carefully, keep a v1.1.1 boot backup as fallback.
 
@@ -12,7 +12,7 @@ Fix (`ci/selinux-type-attr-map-bugon.patch`): both `BUG_ON(!sattr/tattr)` pairs 
 
 Note: the SELinux code is shared across stable and experimental builds, so the bug likely exists in stable v1.1.1 too. This fix lands on the experimental line first for on-device acceptance; stable can follow after it passes.
 
-**kpimg selinux_hide guard (same release):** the pre-patched custom kpimg (KP 0.13.9 base, dual-trust official + Kilv certs, vibe-APatch main `c68e55c`) now checks live context user/role/type and class against the clean snapshot's counts before redirecting `context_struct_compute_av` to the snapshot policydb. Added-type contexts (magisk/droidspacesd) fall through to the live policy instead of indexing the snapshot out of range; normal app contexts still see the clean snapshot, so hiding is kept. Caveat found during this work: the builtin selinux_hide is gated to kernels >= 4.19, so on this 4.14 kernel it does not activate — the redirect in the crash log came from the `selinux_magisk_access_filter` KPM, which has the same snapshot-mixing pattern. The kernel hardening above is what guarantees no panic on 4.14; if the container then fails its setcon step cleanly, disable that KPM (or it needs the same guard).
+**kpimg builtin selinux_hide ported to 4.14 (this release):** the pre-patched custom kpimg (KP 0.13.9 base, dual-trust official + Kilv certs, vibe-APatch main `0922f8c`) previously gated builtin selinux_hide to kernels >= 4.19, so it never activated on this 4.14 kernel — the crash redirect came from the `selinux_magisk_access_filter` KPM. This kpimg drops both gates to 4.14, dispatches SELinux state-first calls by `selinux_state` symbol presence instead of kernel version (Android-common 4.14 backported the state argument; vanilla added it in 4.17 — the critical ABI fix), adapts `sidtab_search_core` return type for <5.0, and fails the fops-slot fallback closed on <5.0 (layout-randomized). The added-type guard from the previous release is kept: contexts with types added after the clean snapshot (magisk/droidspacesd) fall through to live policy; normal app contexts still see the clean snapshot, so hiding works. **Condition: disable the `selinux_magisk_access_filter` KPM before testing** — two stacked snapshot redirects is untested and the KPM is the unguarded one that crashed.
 
 ## Base
 
@@ -22,15 +22,16 @@ Same as v1.1.1-lto-droidspaces-walt-cfs-backports-exp: LineageOS 22.2 (Android 1
 
 | File | Use |
 |---|---|
-| `boot-lto-droidspaces-walt-cfs-backports-selinuxfix-exp.img` | Ready-to-flash boot.img (latest LineageOS miatoll boot.img, sha256-verified, kernel swapped), or `fastboot boot` to test without flashing |
-| `miatoll-lto-droidspaces-walt-cfs-backports-selinuxfix-exp.zip` | AnyKernel3 zip, flash in recovery / Kernel Flasher |
+| `boot-lto-droidspaces-walt-cfs-backports-hide414-exp.img` | Ready-to-flash boot.img (latest LineageOS miatoll boot.img, sha256-verified, kernel swapped), or `fastboot boot` to test without flashing |
+| `miatoll-lto-droidspaces-walt-cfs-backports-hide414-exp.zip` | AnyKernel3 zip, flash in recovery / Kernel Flasher |
 
 ## Acceptance test
 
 1. Back up the Boot partition in recovery (v1.1.1 fallback).
-2. Flash the zip (or `fastboot boot` the img first), reboot, verify APatch root.
-3. Start the DroidSpaces container, then **stop and manually start it 10 times**. Pass = no freeze, no reboot, container comes up (or fails cleanly with an error, never a panic).
-4. Check `dmesg` for `SELinux: type X/Y not in type_attr_map, denying` — that line confirms the fix path was hit and names the exact type numbers.
-5. Any freeze/reboot: restore the v1.1.1 Boot backup and report dmesg/pstore.
+2. **Disable the `selinux_magisk_access_filter` KPM** in APatch, enable builtin **Hide SELinux modification**.
+3. Flash the zip (or `fastboot boot` the img first) — or patch boot via vibe-APatch, which downloads the new kpimg from main — reboot, verify APatch root.
+4. Check `dmesg` for selinux_hide snapshot-clean / hooks installed, no `-EOPNOTSUPP`. App probe (uid>=10000): `u:r:magisk:s0` and `u:r:droidspacesd:s0` contexts unknown/rejected, status enforcing=1.
+5. Start the DroidSpaces container, then **stop and manually start it 10 times**. Pass = no freeze, no reboot, container comes up, root tooling unaffected.
+6. Any freeze/reboot: restore the v1.1.1 Boot backup and report dmesg/pstore.
 
 CI note: repack fetches the latest miatoll boot.img via the LineageOS API (sha256-verified).

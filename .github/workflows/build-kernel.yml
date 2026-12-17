@@ -35,7 +35,7 @@
 # from the system package). The AnyKernel3 zip is uploaded as a
 # build artifact. The stock miatoll_defconfig already enables
 # CONFIG_LTO_CLANG=y (ThinLTO), so nothing about LTO is touched.
-name: Build miatoll kernel EXPERIMENTAL walt-cfs-backports-selinuxfix (ThinLTO, DroidSpaces, APatch, TTL)
+name: Build miatoll kernel EXPERIMENTAL walt-cfs-backports-hide414 (ThinLTO, DroidSpaces, APatch, TTL)
 
 on:
   workflow_dispatch:
@@ -229,7 +229,7 @@ jobs:
           curl -sL -o kptools-linux https://github.com/bmax121/KernelPatch/releases/download/0.13.9/kptools-linux
           curl -sL -o kpimg-android-custom https://raw.githubusercontent.com/kilvz/vibe-APatch/main/kpimg/kpimg-android-custom
           chmod +x kptools-linux kpimg-android-custom
-          echo "a2ed2e1309edfbecabed84238249210cccdddbab87ac95ff90628d51065dc595  kpimg-android-custom" | sha256sum -c -
+          echo "27f70975bddf586701ba0c5c0b2bc11a1838bde34aef28cf96a9e1fa053ce3f2  kpimg-android-custom" | sha256sum -c -
           ./kptools-linux -p -i kernel/out/arch/arm64/boot/Image -o kernel/out/arch/arm64/boot/Image-patched -k kpimg-android-custom
           ./kptools-linux -l -i kernel/out/arch/arm64/boot/Image-patched | head -5
           mv kernel/out/arch/arm64/boot/Image-patched kernel/out/arch/arm64/boot/Image
@@ -269,11 +269,11 @@ jobs:
           chmod +x magiskboot
           ./magiskboot unpack stock-boot.img > magiskboot-unpack.log 2>&1
           cp ../kernel/out/arch/arm64/boot/Image kernel
-          ./magiskboot repack stock-boot.img boot-lto-droidspaces-walt-cfs-backports-selinuxfix-exp.img > magiskboot-repack.log 2>&1
-          mv boot-lto-droidspaces-walt-cfs-backports-selinuxfix-exp.img ..
+          ./magiskboot repack stock-boot.img boot-lto-droidspaces-walt-cfs-backports-hide414-exp.img > magiskboot-repack.log 2>&1
+          mv boot-lto-droidspaces-walt-cfs-backports-hide414-exp.img ..
           cd ..
-          ls -l boot-lto-droidspaces-walt-cfs-backports-selinuxfix-exp.img
-          md5sum boot-lto-droidspaces-walt-cfs-backports-selinuxfix-exp.img
+          ls -l boot-lto-droidspaces-walt-cfs-backports-hide414-exp.img
+          md5sum boot-lto-droidspaces-walt-cfs-backports-hide414-exp.img
 
       - name: Package AnyKernel3 zip
         run: |
@@ -281,23 +281,23 @@ jobs:
           cp kernel/out/arch/arm64/boot/Image ak3/Image
           cp ci/anykernel.sh ak3/anykernel.sh
           cd ak3
-          zip -r9 ../miatoll-lto-droidspaces-walt-cfs-backports-selinuxfix-exp.zip * -x .git/\*
+          zip -r9 ../miatoll-lto-droidspaces-walt-cfs-backports-hide414-exp.zip * -x .git/\*
           cd ..
-          md5sum miatoll-lto-droidspaces-walt-cfs-backports-selinuxfix-exp.zip
-          ls -l miatoll-lto-droidspaces-walt-cfs-backports-selinuxfix-exp.zip
+          md5sum miatoll-lto-droidspaces-walt-cfs-backports-hide414-exp.zip
+          ls -l miatoll-lto-droidspaces-walt-cfs-backports-hide414-exp.zip
 
       - name: Upload AnyKernel3 zip
         uses: actions/upload-artifact@v4
         with:
-          name: miatoll-lto-droidspaces-walt-cfs-backports-selinuxfix-exp
-          path: miatoll-lto-droidspaces-walt-cfs-backports-selinuxfix-exp.zip
+          name: miatoll-lto-droidspaces-walt-cfs-backports-hide414-exp
+          path: miatoll-lto-droidspaces-walt-cfs-backports-hide414-exp.zip
           if-no-files-found: error
 
       - name: Upload boot.img
         uses: actions/upload-artifact@v4
         with:
-          name: boot-lto-droidspaces-walt-cfs-backports-selinuxfix-exp
-          path: boot-lto-droidspaces-walt-cfs-backports-selinuxfix-exp.img
+          name: boot-lto-droidspaces-walt-cfs-backports-hide414-exp
+          path: boot-lto-droidspaces-walt-cfs-backports-hide414-exp.img
           if-no-files-found: error
 
       - name: Upload build log
@@ -312,10 +312,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          TAG="v1.1.1-lto-droidspaces-walt-cfs-backports-selinuxfix-exp"
-          TITLE="[Experimental] v1.1.1-lto-droidspaces-walt-cfs-backports-selinuxfix-exp — SELinux BUG_ON fix + WALT + CFS_BANDWIDTH + backports, ThinLTO, APatch, DroidSpaces, TTL"
-          ZIP="miatoll-lto-droidspaces-walt-cfs-backports-selinuxfix-exp.zip"
-          IMG="boot-lto-droidspaces-walt-cfs-backports-selinuxfix-exp.img"
+          TAG="v1.1.1-lto-droidspaces-walt-cfs-backports-hide414-exp"
+          TITLE="[Experimental] v1.1.1-lto-droidspaces-walt-cfs-backports-hide414-exp — SELinux BUG_ON fix + WALT + CFS_BANDWIDTH + backports, ThinLTO, APatch, DroidSpaces, TTL"
+          ZIP="miatoll-lto-droidspaces-walt-cfs-backports-hide414-exp.zip"
+          IMG="boot-lto-droidspaces-walt-cfs-backports-hide414-exp.img"
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" "$ZIP" "$IMG" --clobber
             gh release edit "$TAG" --prerelease --title "$TITLE" --notes-file ci/release-notes.md
