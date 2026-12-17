@@ -35,7 +35,7 @@
 # from the system package). The AnyKernel3 zip is uploaded as a
 # build artifact. The stock miatoll_defconfig already enables
 # CONFIG_LTO_CLANG=y (ThinLTO), so nothing about LTO is touched.
-name: Build miatoll kernel EXPERIMENTAL walt-cfs-backports (ThinLTO, DroidSpaces, APatch, TTL)
+name: Build miatoll kernel EXPERIMENTAL walt-cfs-backports-selinuxfix (ThinLTO, DroidSpaces, APatch, TTL)
 
 on:
   workflow_dispatch:
@@ -112,6 +112,16 @@ jobs:
             git apply --check "$p"
             git apply "$p"
           done
+          # SELinux type_attr_map BUG_ON fix (2026-12-17): types added
+          # by live sepolicy patching (APatch module rules, e.g.
+          # droidspacesd) are absent from type_attr_map_array (sized
+          # at policy load); context_struct_compute_av BUG_ON(!sattr)
+          # panicked the phone when droidspaces wrote
+          # /proc/self/attr/current on manual container restart.
+          # Replace both BUG_ON pairs with warn + deny.
+          git apply --check ../ci/selinux-type-attr-map-bugon.patch
+          git apply ../ci/selinux-type-attr-map-bugon.patch
+          echo "applied selinux-type-attr-map-bugon"
           git status --short | head -20
 
       - name: Fetch prebuilt clang-r536225 (LineageOS 22.2 toolchain, AOSP android-16.0.0_r1)
@@ -219,7 +229,7 @@ jobs:
           curl -sL -o kptools-linux https://github.com/bmax121/KernelPatch/releases/download/0.13.9/kptools-linux
           curl -sL -o kpimg-android-custom https://raw.githubusercontent.com/kilvz/vibe-APatch/main/kpimg/kpimg-android-custom
           chmod +x kptools-linux kpimg-android-custom
-          echo "af66bc5b52c377533847131ab89ebf87d15d2c43de2a8661695e8b7314f816b2  kpimg-android-custom" | sha256sum -c -
+          echo "a2ed2e1309edfbecabed84238249210cccdddbab87ac95ff90628d51065dc595  kpimg-android-custom" | sha256sum -c -
           ./kptools-linux -p -i kernel/out/arch/arm64/boot/Image -o kernel/out/arch/arm64/boot/Image-patched -k kpimg-android-custom
           ./kptools-linux -l -i kernel/out/arch/arm64/boot/Image-patched | head -5
           mv kernel/out/arch/arm64/boot/Image-patched kernel/out/arch/arm64/boot/Image
@@ -259,11 +269,11 @@ jobs:
           chmod +x magiskboot
           ./magiskboot unpack stock-boot.img > magiskboot-unpack.log 2>&1
           cp ../kernel/out/arch/arm64/boot/Image kernel
-          ./magiskboot repack stock-boot.img boot-lto-droidspaces-walt-cfs-backports-exp.img > magiskboot-repack.log 2>&1
-          mv boot-lto-droidspaces-walt-cfs-backports-exp.img ..
+          ./magiskboot repack stock-boot.img boot-lto-droidspaces-walt-cfs-backports-selinuxfix-exp.img > magiskboot-repack.log 2>&1
+          mv boot-lto-droidspaces-walt-cfs-backports-selinuxfix-exp.img ..
           cd ..
-          ls -l boot-lto-droidspaces-walt-cfs-backports-exp.img
-          md5sum boot-lto-droidspaces-walt-cfs-backports-exp.img
+          ls -l boot-lto-droidspaces-walt-cfs-backports-selinuxfix-exp.img
+          md5sum boot-lto-droidspaces-walt-cfs-backports-selinuxfix-exp.img
 
       - name: Package AnyKernel3 zip
         run: |
@@ -271,23 +281,23 @@ jobs:
           cp kernel/out/arch/arm64/boot/Image ak3/Image
           cp ci/anykernel.sh ak3/anykernel.sh
           cd ak3
-          zip -r9 ../miatoll-lto-droidspaces-walt-cfs-backports-exp.zip * -x .git/\*
+          zip -r9 ../miatoll-lto-droidspaces-walt-cfs-backports-selinuxfix-exp.zip * -x .git/\*
           cd ..
-          md5sum miatoll-lto-droidspaces-walt-cfs-backports-exp.zip
-          ls -l miatoll-lto-droidspaces-walt-cfs-backports-exp.zip
+          md5sum miatoll-lto-droidspaces-walt-cfs-backports-selinuxfix-exp.zip
+          ls -l miatoll-lto-droidspaces-walt-cfs-backports-selinuxfix-exp.zip
 
       - name: Upload AnyKernel3 zip
         uses: actions/upload-artifact@v4
         with:
-          name: miatoll-lto-droidspaces-walt-cfs-backports-exp
-          path: miatoll-lto-droidspaces-walt-cfs-backports-exp.zip
+          name: miatoll-lto-droidspaces-walt-cfs-backports-selinuxfix-exp
+          path: miatoll-lto-droidspaces-walt-cfs-backports-selinuxfix-exp.zip
           if-no-files-found: error
 
       - name: Upload boot.img
         uses: actions/upload-artifact@v4
         with:
-          name: boot-lto-droidspaces-walt-cfs-backports-exp
-          path: boot-lto-droidspaces-walt-cfs-backports-exp.img
+          name: boot-lto-droidspaces-walt-cfs-backports-selinuxfix-exp
+          path: boot-lto-droidspaces-walt-cfs-backports-selinuxfix-exp.img
           if-no-files-found: error
 
       - name: Upload build log
@@ -302,12 +312,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          TAG="v1.1.1-lto-droidspaces-walt-cfs-backports-exp"
-          TITLE="EXPERIMENTAL v1.1.1-lto-droidspaces-walt-cfs-backports-exp — WALT + CFS_BANDWIDTH + droidspaces-backports 4.14, ThinLTO, APatch, DroidSpaces, TTL"
-          ZIP="miatoll-lto-droidspaces-walt-cfs-backports-exp.zip"
-          IMG="boot-lto-droidspaces-walt-cfs-backports-exp.img"
+          TAG="v1.1.1-lto-droidspaces-walt-cfs-backports-selinuxfix-exp"
+          TITLE="[Experimental] v1.1.1-lto-droidspaces-walt-cfs-backports-selinuxfix-exp — SELinux BUG_ON fix + WALT + CFS_BANDWIDTH + backports, ThinLTO, APatch, DroidSpaces, TTL"
+          ZIP="miatoll-lto-droidspaces-walt-cfs-backports-selinuxfix-exp.zip"
+          IMG="boot-lto-droidspaces-walt-cfs-backports-selinuxfix-exp.img"
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" "$ZIP" "$IMG" --clobber
+            gh release edit "$TAG" --prerelease --title "$TITLE" --notes-file ci/release-notes.md
           else
-            gh release create "$TAG" "$ZIP" "$IMG" --title "$TITLE" --notes-file ci/release-notes.md
+            gh release create "$TAG" "$ZIP" "$IMG" --prerelease --title "$TITLE" --notes-file ci/release-notes.md
           fi

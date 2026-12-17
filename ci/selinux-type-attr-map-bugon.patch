@@ -1,0 +1,40 @@
+diff --git a/security/selinux/ss/services.c b/security/selinux/ss/services.c
+index 09488e27..4da5ce0d 100644
+--- a/security/selinux/ss/services.c
++++ b/security/selinux/ss/services.c
+@@ -656,10 +656,20 @@ static void context_struct_compute_av(struct policydb *policydb,
+ 	avkey.specified = AVTAB_AV | AVTAB_XPERMS;
+ 	sattr = flex_array_get(policydb->type_attr_map_array,
+ 			       scontext->type - 1);
+-	BUG_ON(!sattr);
+ 	tattr = flex_array_get(policydb->type_attr_map_array,
+ 			       tcontext->type - 1);
+-	BUG_ON(!tattr);
++	if (unlikely(!sattr || !tattr)) {
++		/*
++		 * A type added by a live sepolicy patch (e.g. Magisk/APatch
++		 * module rules) may not be present in type_attr_map_array,
++		 * which is sized at policy load. Deny instead of BUG_ON:
++		 * a userspace-triggerable panic is never the right answer.
++		 */
++		if (printk_ratelimit())
++			pr_warn("SELinux: type %u/%u not in type_attr_map, denying\n",
++				scontext->type, tcontext->type);
++		return;
++	}
+ 	ebitmap_for_each_positive_bit(sattr, snode, i) {
+ 		ebitmap_for_each_positive_bit(tattr, tnode, j) {
+ 			avkey.source_type = i + 1;
+@@ -1067,10 +1077,10 @@ void security_compute_xperms_decision(struct selinux_state *state,
+ 	avkey.specified = AVTAB_XPERMS;
+ 	sattr = flex_array_get(policydb->type_attr_map_array,
+ 				scontext->type - 1);
+-	BUG_ON(!sattr);
+ 	tattr = flex_array_get(policydb->type_attr_map_array,
+ 				tcontext->type - 1);
+-	BUG_ON(!tattr);
++	if (unlikely(!sattr || !tattr))
++		goto out;
+ 	ebitmap_for_each_positive_bit(sattr, snode, i) {
+ 		ebitmap_for_each_positive_bit(tattr, tnode, j) {
+ 			avkey.source_type = i + 1;
